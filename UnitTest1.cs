@@ -6,6 +6,7 @@ using OpenQA.Selenium.Chrome;
 using OpenQA.Selenium.Interactions;
 using OpenQA.Selenium.Support.UI;
 using System;
+using System.Linq;
 
 [TestFixture]
     public class Tests
@@ -147,13 +148,27 @@ using System;
         {
             driver.Navigate().GoToUrl("https://the-internet.herokuapp.com/dynamic_content");
 
-            string initialText = driver.FindElements(By.CssSelector("#content .row .large-10")).First().Text;
+            Func<string> getPageState = () =>
+            {
+                var texts = driver.FindElements(By.CssSelector("#content .row .large-10")).Select(e => e.Text);
+                var images = driver.FindElements(By.CssSelector("#content .row .large-2 img")).Select(e => e.GetAttribute("src"));
+                return string.Join("|", texts.Concat(images));
+            };
 
-            driver.Navigate().Refresh();
+            string initialState = getPageState();
+            bool contentChanged = false;
 
-            string updatedText = driver.FindElements(By.CssSelector("#content .row .large-10")).First().Text;
+            for (int i = 0; i < 5; i++)
+            {
+                driver.Navigate().Refresh();
+                if (getPageState() != initialState)
+                {
+                    contentChanged = true;
+                    break;
+                }
+            }
 
-            Assert.That(updatedText, Is.Not.EqualTo(initialText));
+            Assert.That(contentChanged, Is.True, "Динамічний контент (текст або зображення) мав змінитися після оновлення сторінки.");
         }
 
         [Test]
@@ -161,8 +176,16 @@ using System;
         {
             driver.Navigate().GoToUrl("https://the-internet.herokuapp.com/disappearing_elements");
 
-            var menuItems = driver.FindElements(By.CssSelector("ul li"));
-            Assert.That(menuItems.Count, Is.GreaterThanOrEqualTo(4));
+            var menuTexts = driver.FindElements(By.CssSelector("ul li a")).Select(e => e.Text).ToList();
+
+            string[] expectedBaseItems = { "Home", "About", "Contact Us", "Portfolio" };
+            foreach (var item in expectedBaseItems)
+            {
+                Assert.That(menuTexts, Does.Contain(item), $"Обов'язковий пункт меню '{item}' відсутній");
+            }
+
+            Assert.That(menuTexts.Count, Is.InRange(4, 5));
+            if (menuTexts.Count == 5) Assert.That(menuTexts, Does.Contain("Gallery"));
         }
 
         [Test]
